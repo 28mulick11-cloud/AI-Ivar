@@ -84,6 +84,7 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .row select,.row input[type=text],.row input[type=number],.field{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:8px 10px;width:190px;min-width:0}
 .row input[type=checkbox]{width:20px;height:20px;accent-color:var(--cyan)}
 .row input[type=range]{width:190px}
+.drawer .body>*{flex-shrink:0}
 h3{font-size:12px;color:var(--mute);letter-spacing:1px;margin-top:10px;font-weight:600}
 .note{color:var(--mute);font-size:13px}
 .btn{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--card)}
@@ -171,6 +172,8 @@ h3{font-size:12px;color:var(--mute);letter-spacing:1px;margin-top:10px;font-weig
 <div class="gate" id="gate" hidden>
   <form id="loginForm">
     <div class="brand">IVAR <b>AI</b></div>
+    <div id="gbutton" style="display:flex;justify-content:center"></div>
+    <button type="button" class="note" id="ownerToggle" hidden>Вход владельца по PIN</button>
     <input class="field" id="apiUrl" type="url" placeholder="Адрес веб-приложения (…/exec)" hidden>
     <input class="field" id="pin" type="password" placeholder="PIN" autocomplete="current-password" required>
     <button class="btn primary">Войти</button>
@@ -214,22 +217,60 @@ function handleError(e) {
 }
 
 /* ---------- Вход ---------- */
+/* Ссылка для друга: …/#api=<адрес скрипта> */
+const invited = (location.hash.match(/#api=([^&]+)/) || [])[1];
+if (invited) {
+  const url = decodeURIComponent(invited);
+  if (/^https:\/\/script\.google\.com\/.+\/exec$/.test(url) && url !== local.get("url", "")) {
+    // чужой ссылкой нельзя молча подменить уже настроенный сервер
+    if (!local.get("token", "")) local.set("url", url);
+  }
+}
+function pinFields(show) {
+  $("pin").hidden = !show;
+  $("pin").required = show;
+  $("apiUrl").hidden = inApps || !show || !!local.get("url", "") && !$("ownerToggle").hidden;
+  $("apiUrl").required = !$("apiUrl").hidden;
+  $("loginForm").querySelector(".primary").hidden = !show;
+  $("ownerToggle").hidden = show;
+}
 function showGate() {
   local.set("token", "");
   $("gate").hidden = false;
-  $("apiUrl").hidden = inApps;
-  $("apiUrl").required = !inApps;
   $("apiUrl").value = local.get("url", "");
+  $("gbutton").innerHTML = "";
+  $("ownerToggle").hidden = true;
+  pinFields(true);
+  if (!inApps && local.get("url", "")) googleButton();
+}
+$("ownerToggle").onclick = () => { $("ownerToggle").hidden = false; pinFields(true); $("apiUrl").hidden = false; };
+function loggedIn(r) {
+  local.set("token", r.token);
+  $("gate").hidden = true; $("pin").value = ""; $("loginError").textContent = "";
+  load();
+}
+async function googleButton() {
+  try {
+    const { clientId } = await call("config");
+    if (!clientId) return;
+    if (!(window.google && google.accounts)) await new Promise((ok, fail) => {
+      const s = document.createElement("script");
+      s.src = "https://accounts.google.com/gsi/client"; s.onload = ok; s.onerror = fail;
+      document.head.appendChild(s);
+    });
+    google.accounts.id.initialize({ client_id: clientId, callback: r => {
+      $("loginError").textContent = "Проверяю…";
+      call("googleLogin", { credential: r.credential }).then(loggedIn).catch(err => $("loginError").textContent = errorText(err));
+    } });
+    google.accounts.id.renderButton($("gbutton"), { theme: "filled_black", size: "large", text: "signin_with", width: 280 });
+    pinFields(false);
+  } catch (e) { $("loginError").textContent = "Кнопка Google не загрузилась. Войди по PIN или обнови страницу."; }
 }
 $("loginForm").addEventListener("submit", e => {
   e.preventDefault();
   if (!inApps) local.set("url", $("apiUrl").value.trim());
   $("loginError").textContent = "Проверяю…";
-  call("login", { pin: $("pin").value }).then(r => {
-    local.set("token", r.token);
-    $("gate").hidden = true; $("pin").value = ""; $("loginError").textContent = "";
-    load();
-  }).catch(err => $("loginError").textContent = errorText(err));
+  call("login", { pin: $("pin").value }).then(loggedIn).catch(err => $("loginError").textContent = errorText(err));
 });
 
 function load() {
@@ -686,6 +727,7 @@ function showTasks() {
       ["✕", "Удалить", () => change("taskUpdate", { id: t.id, status: "deleted" }, showTasks)]
     ], done ? "done" : ""));
   });
+  if (state.guest) return;
   body.appendChild(el("h3", "", "По расписанию"));
   if (!state.automations.length) body.appendChild(el("p", "note", "Пусто. Напиши: «каждый день в 9:00 присылай мне план на день»."));
   state.automations.forEach(a => body.appendChild(card(a.prompt, ({ once: "один раз " + a.date, daily: "каждый день", weekly: "раз в неделю" }[a.repeat]) + " в " + a.time,
@@ -707,6 +749,7 @@ function showSettings() {
   server("userName", row("Как тебя зовут", name));
   server("model", row("Модель", select([["auto", "Автовыбор"], ...state.models.map(m => [m, m])], s.model)));
   server("banter", row("Дерзкий режим с матом", check(s.banter)));
+  if (!state.guest) {
   const limit = el("input"); limit.type = "number"; limit.min = 1; limit.value = s.dailyLimit;
   server("dailyLimit", row("Лимит запросов в сутки", limit));
   body.appendChild(el("p", "note", "Сегодня: " + state.usage.total + ". " + Object.entries(state.usage.models).map(([m, n]) => m + ": " + n).join(", ")));
@@ -716,6 +759,8 @@ function showSettings() {
   server("drive", row("Google Диск и Документы", check(s.drive)));
   server("gmail", row("Почта (чтение и черновики)", check(s.gmail)));
   body.appendChild(el("p", "note", "На бесплатном тарифе Google может использовать запросы для улучшения своих моделей, включая то, что IVAR прочитал из писем и файлов."));
+  if (!inApps) friendsSection(body);
+  }
 
   body.appendChild(el("h3", "", "Живой разговор"));
   device("liveVoice", row("Мужской голос", select([["Orus", "Orus — уверенный"], ["Charon", "Charon — спокойный"], ["Fenrir", "Fenrir — эмоциональный"], ["Puck", "Puck — бодрый"]], local.get("liveVoice", "Orus"))));
@@ -730,8 +775,24 @@ function showSettings() {
   device("rate", row("Скорость речи", rate));
 
   const out = el("button", "btn", "Выйти на этом устройстве");
-  out.onclick = () => call("logout").finally(() => { closeDrawer(); $("messages").innerHTML = ""; state = null; showGate(); });
+  out.onclick = () => call("logout").finally(() => { closeDrawer(); stopLive(); context = []; pending = []; renderChips(); $("messages").innerHTML = ""; state = null; showGate(); });
   body.appendChild(out);
+}
+
+function friendsSection(body) {
+  body.appendChild(el("h3", "", "Друзья (вход через Google)"));
+  const id = el("input", "field"); id.style.width = "100%"; id.placeholder = "Google Client ID"; id.value = state.clientId;
+  const emails = el("textarea", "field"); emails.style.width = "100%"; emails.rows = 3; emails.placeholder = "Почты друзей, по одной в строке"; emails.value = state.friends.join("\n");
+  const note = el("p", "note", "До 5 человек. Если убрать почту из списка, переписка и память этого друга удалятся.");
+  const save = el("button", "btn primary", "Сохранить друзей");
+  save.onclick = () => call("friendsSave", { clientId: id.value, emails: emails.value })
+    .then(s => { setState(s); note.textContent = "Сохранено."; }).catch(e => note.textContent = errorText(e));
+  const copy = el("button", "btn", "Скопировать ссылку для друга");
+  copy.onclick = () => {
+    const link = location.origin + location.pathname + "#api=" + encodeURIComponent(local.get("url", ""));
+    navigator.clipboard.writeText(link).then(() => note.textContent = "Ссылка скопирована.").catch(() => note.textContent = link);
+  };
+  body.append(id, emails, save, copy, note);
 }
 
 function showMenu() {
