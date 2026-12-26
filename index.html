@@ -768,7 +768,7 @@ function showSettings() {
   style.setAttribute("aria-label", "Манера речи");
   server("speechStyle", style);
   body.appendChild(style);
-  device("liveVoice", row("Мужской голос", select([["Orus", "Orus — уверенный"], ["Charon", "Charon — спокойный"], ["Fenrir", "Fenrir — эмоциональный"], ["Puck", "Puck — бодрый"]], local.get("liveVoice", "Orus"))));
+  device("liveVoice", row("Мужской голос", select([["Orus", "Orus — уверенный"], ["Charon", "Charon — спокойный"], ["Fenrir", "Fenrir — эмоциональный"], ["Puck", "Puck — бодрый"], ["Achird", "Achird — дружелюбный"], ["Algenib", "Algenib — хриплый"], ["Algieba", "Algieba — мягкий"], ["Alnilam", "Alnilam — твёрдый"], ["Enceladus", "Enceladus — с придыханием"], ["Iapetus", "Iapetus — чёткий"], ["Rasalgethi", "Rasalgethi — дикторский"], ["Sadachbia", "Sadachbia — живой"], ["Sadaltager", "Sadaltager — знающий"], ["Schedar", "Schedar — ровный"], ["Umbriel", "Umbriel — расслабленный"], ["Zubenelgenubi", "Zubenelgenubi — разговорный"]], local.get("liveVoice", "Orus"))));
 
   body.appendChild(el("h3", "", "Голос (это устройство)"));
   device("speak", row("Озвучивать ответы", check(local.get("speak", false))));
