@@ -763,6 +763,11 @@ function showSettings() {
   }
 
   body.appendChild(el("h3", "", "Живой разговор"));
+  const style = el("textarea", "field"); style.style.width = "100%"; style.rows = 3; style.maxLength = 300;
+  style.placeholder = "Манера речи, например: говори медленно, как мудрый старик"; style.value = s.speechStyle || "";
+  style.setAttribute("aria-label", "Манера речи");
+  server("speechStyle", style);
+  body.appendChild(style);
   device("liveVoice", row("Мужской голос", select([["Orus", "Orus — уверенный"], ["Charon", "Charon — спокойный"], ["Fenrir", "Fenrir — эмоциональный"], ["Puck", "Puck — бодрый"]], local.get("liveVoice", "Orus"))));
 
   body.appendChild(el("h3", "", "Голос (это устройство)"));
